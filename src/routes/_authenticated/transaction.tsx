@@ -27,11 +27,13 @@ import {
   QrCode,
   Search,
   Users,
+  Store,
 } from "lucide-react";
 import { Receipt } from "@/components/Receipt";
 import { generateDynamicQris } from "@/lib/qris";
 import { ReceiptDialogFooter } from "@/components/ReceiptDialogFooter";
 import { Label } from "@/components/ui/label";
+import { getProductPriceForBranch } from "@/lib/branch-pricing";
 import {
   Select,
   SelectContent,
@@ -54,8 +56,10 @@ type Product = {
   stock: number;
   category: string;
   image_url?: string | null;
+  branch_prices?: any;
   originalPrice?: number;
   costPrice?: number;
+  isCustomBranchPrice?: boolean;
 };
 type CartItem = { product: Product; qty: number };
 type EventItem = { product_id: string; adjustment_type: string; adjustment_value: number };
@@ -69,8 +73,58 @@ const applyAdjustment = (price: number, type: string, value: number) => {
 
 function TransactionPage() {
   const { branchName, role } = useAuth();
+  const isCashier = role === "cashier";
   const qc = useQueryClient();
   const today = new Date().toISOString().slice(0, 10);
+
+  // Data Cabang
+  const { data: branches = [] } = useQuery({
+    queryKey: ["branches"],
+    staleTime: 15 * 60 * 1000,
+    queryFn: async () => {
+      try {
+        const { data, error } = await supabase
+          .from("branches")
+          .select("*")
+          .order("created_at", { ascending: true });
+        if (error) {
+          const localData = typeof window !== "undefined" ? localStorage.getItem("app_branches_data") : null;
+          return localData ? JSON.parse(localData) : [];
+        }
+        return data ?? [];
+      } catch {
+        const localData = typeof window !== "undefined" ? localStorage.getItem("app_branches_data") : null;
+        return localData ? JSON.parse(localData) : [];
+      }
+    },
+  });
+
+  const branchNames = useMemo(() => {
+    const set = new Set<string>();
+    branches.forEach((b: any) => {
+      if (b?.branch_name?.trim()) set.add(b.branch_name.trim());
+    });
+    if (set.size === 0) {
+      set.add("Cabang 1");
+      set.add("Cabang 2");
+    }
+    return Array.from(set);
+  }, [branches]);
+
+  const [adminSelectedBranch, setAdminSelectedBranch] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("app_admin_selected_branch") || "";
+    }
+    return "";
+  });
+
+  const effectiveBranch = useMemo(() => {
+    if (isCashier) {
+      return branchName || "Cabang 1";
+    }
+    return adminSelectedBranch || branchName || branchNames[0] || "Cabang 1";
+  }, [isCashier, branchName, adminSelectedBranch, branchNames]);
+
   const { data: rawProducts = [] } = useQuery({
     queryKey: ["products"],
     staleTime: 10 * 60 * 1000,
@@ -145,13 +199,17 @@ function TransactionPage() {
 
   const products = useMemo(
     () =>
-      rawProducts.map((p) => ({
-        ...p,
-        originalPrice: Number(p.price),
-        price: applyEvent(Number(p.price), p.id),
-        costPrice: Number(stockCosts.find((cost) => cost.product_id === p.id)?.initial_price ?? 0),
-      })),
-    [rawProducts, applyEvent, stockCosts],
+      rawProducts.map((p) => {
+        const { price: branchBasePrice, isCustom } = getProductPriceForBranch(p, effectiveBranch);
+        return {
+          ...p,
+          originalPrice: branchBasePrice,
+          price: applyEvent(branchBasePrice, p.id),
+          costPrice: Number(stockCosts.find((cost) => cost.product_id === p.id)?.initial_price ?? 0),
+          isCustomBranchPrice: isCustom,
+        };
+      }),
+    [rawProducts, applyEvent, stockCosts, effectiveBranch],
   );
 
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -253,7 +311,7 @@ function TransactionPage() {
           await supabase.from("user_roles").insert({
             user_id: currentUserId,
             role: role || "cashier",
-            branch_name: branchName || null,
+            branch_name: effectiveBranch || branchName || null,
           });
         }
       } catch (e) {
@@ -270,7 +328,7 @@ function TransactionPage() {
         partner_name: transactionType === "partner" ? partnerName.trim() : null,
         buyer_name: null,
         house_block: houseBlock.trim() || null,
-        branch_name: branchName || null,
+        branch_name: effectiveBranch || branchName || null,
       };
 
       let tx: any = null;
@@ -387,6 +445,45 @@ function TransactionPage() {
 
   const ProductGrid = (
     <>
+      {/* Indikator / Switcher Cabang Kasir */}
+      <div className="flex items-center justify-between p-2.5 rounded-xl border bg-muted/20 mb-3 shadow-2xs">
+        <div className="flex items-center gap-2">
+          <Store className="h-4 w-4 text-primary" />
+          <span className="text-xs font-semibold text-foreground">
+            {isCashier ? "Cabang Kasir:" : "Menu Cabang Aktif:"}
+          </span>
+          <Badge variant="outline" className="text-xs font-bold bg-primary/10 text-primary border-primary/20">
+            {effectiveBranch}
+          </Badge>
+        </div>
+
+        {!isCashier && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-muted-foreground hidden sm:inline">Ganti Cabang:</span>
+            <Select
+              value={effectiveBranch}
+              onValueChange={(val) => {
+                setAdminSelectedBranch(val);
+                if (typeof window !== "undefined") {
+                  localStorage.setItem("app_admin_selected_branch", val);
+                }
+              }}
+            >
+              <SelectTrigger className="h-7 text-xs w-[140px] font-medium bg-background">
+                <SelectValue placeholder="Pilih Cabang" />
+              </SelectTrigger>
+              <SelectContent>
+                {branchNames.map((bName) => (
+                  <SelectItem key={bName} value={bName}>
+                    {bName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+
       <div className="mb-3 space-y-3">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -454,12 +551,17 @@ function TransactionPage() {
                   {p.name}
                 </div>
                 <div className="flex items-center justify-between mt-1 flex-wrap gap-1">
-                  <div className="flex items-baseline gap-2">
+                  <div className="flex items-baseline gap-2 flex-wrap">
                     <span className="text-primary font-bold text-xs sm:text-base md:text-lg">{rupiah(p.price)}</span>
                     {activeEvent && p.originalPrice !== p.price && (
                       <span className="text-xs text-muted-foreground line-through">
                         {rupiah(p.originalPrice)}
                       </span>
+                    )}
+                    {p.isCustomBranchPrice && (
+                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
+                        Harga {effectiveBranch}
+                      </Badge>
                     )}
                   </div>
                   {out ? (

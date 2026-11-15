@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   stock INTEGER NOT NULL DEFAULT 0,
   category TEXT NOT NULL DEFAULT 'customer',
   image_url TEXT,
+  branch_prices JSONB DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -136,6 +137,23 @@ ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Allow all authenticated on products" ON public.products;
 CREATE POLICY "Allow all authenticated on products" ON public.products FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- 5b. Tabel Branch Prices (Harga Khusus Cabang)
+CREATE TABLE IF NOT EXISTS public.branch_prices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  product_name TEXT,
+  branch_name TEXT NOT NULL,
+  price NUMERIC(12,2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_product_branch UNIQUE (product_id, branch_name)
+);
+GRANT ALL PRIVILEGES ON public.branch_prices TO authenticated;
+GRANT ALL ON public.branch_prices TO service_role;
+ALTER TABLE public.branch_prices ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow all authenticated on branch_prices" ON public.branch_prices;
+CREATE POLICY "Allow all authenticated on branch_prices" ON public.branch_prices FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- 6. Tabel Stock Entries & Stock Movements (Gudang & Pengeluaran)
 CREATE TABLE IF NOT EXISTS public.stock_entries (

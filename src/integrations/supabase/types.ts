@@ -14,6 +14,44 @@ export type Database = {
   }
   public: {
     Tables: {
+      branch_prices: {
+        Row: {
+          branch_name: string
+          created_at: string
+          id: string
+          price: number
+          product_id: string
+          product_name: string | null
+          updated_at: string
+        }
+        Insert: {
+          branch_name: string
+          created_at?: string
+          id?: string
+          price?: number
+          product_id: string
+          product_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          branch_name?: string
+          created_at?: string
+          id?: string
+          price?: number
+          product_id?: string
+          product_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "branch_prices_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       branches: {
         Row: {
           created_at: string
@@ -199,6 +237,7 @@ export type Database = {
       }
       products: {
         Row: {
+          branch_prices: Json | null
           category: string
           created_at: string
           id: string
@@ -209,6 +248,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          branch_prices?: Json | null
           category?: string
           created_at?: string
           id?: string
@@ -219,6 +259,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          branch_prices?: Json | null
           category?: string
           created_at?: string
           id?: string
