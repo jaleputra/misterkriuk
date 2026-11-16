@@ -409,14 +409,33 @@ function ReportsPage() {
     return list;
   }, [entries, role, cashierAssignedBranch, effectiveSelectedBranch, cashierBranchMap, startTime, endTime]);
 
-  // Transaksi partner dipisah dari laporan harian
+  // Helper pemeriksa apakah suatu transaksi adalah transaksi partner
+  const isPartnerTx = (t: any): boolean => {
+    if (!t) return false;
+    if (t.sale_category === "partner") return true;
+    if (typeof t.partner_name === "string" && t.partner_name.trim().length > 0) return true;
+    return false;
+  };
+
+  // Transaksi partner dipisah dari penjualan cabang (tidak masuk ke penjualan cabang)
   const partnerTxs = useMemo(
-    () => filteredTxs.filter((t) => t.sale_category === "partner"),
+    () => filteredTxs.filter((t) => isPartnerTx(t)),
     [filteredTxs],
   );
+  // Penjualan cabang murni (tidak termasuk partner)
   const salesTxs = useMemo(
-    () => filteredTxs.filter((t) => t.sale_category !== "partner"),
+    () => filteredTxs.filter((t) => !isPartnerTx(t)),
     [filteredTxs],
+  );
+
+  // Seluruh transaksi partner hari ini (semua cabang)
+  const allDatePartnerTxs = useMemo(
+    () => (txs as any[]).filter((t) => isPartnerTx(t)),
+    [txs],
+  );
+  const allDatePartnerTotal = useMemo(
+    () => allDatePartnerTxs.reduce((s, t) => s + Number(t.total || 0), 0),
+    [allDatePartnerTxs],
   );
 
   const cashIn = useMemo(
@@ -503,6 +522,13 @@ function ReportsPage() {
     });
     return Object.values(map).sort((a, b) => b.total - a.total);
   }, [partnerTxs]);
+
+  const partnerCardSub = useMemo(() => {
+    if (selectedBranch !== "all" && allDatePartnerTotal !== partnerTotal) {
+      return `${partnerTxs.length} Tx di ${selectedBranch} (${rupiah(partnerTotal)}) · Semua: ${rupiah(allDatePartnerTotal)}`;
+    }
+    return `${partnerTxs.length} transaksi partner · Cash ${rupiah(partnerCashIn)} · QRIS ${rupiah(partnerQrisIn)}`;
+  }, [selectedBranch, allDatePartnerTotal, partnerTotal, partnerTxs.length, partnerCashIn, partnerQrisIn]);
 
   // Kas Awal sesuai filter cabang yang dipilih
   const initialCash = useMemo(() => {
@@ -798,20 +824,27 @@ function ReportsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2">
+      <div className="flex gap-2 items-center">
         <Button
           size="sm"
           variant={tab === "harian" ? "default" : "outline"}
           onClick={() => setTab("harian")}
         >
-          Harian
+          Harian (Cabang)
         </Button>
         <Button
           size="sm"
           variant={tab === "partner" ? "default" : "outline"}
           onClick={() => setTab("partner")}
+          className="gap-1.5"
         >
-          Partner
+          <Users className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
+          Khusus Partner
+          {partnerTxs.length > 0 && (
+            <Badge variant="secondary" className="px-1.5 py-0 text-[10px] h-4 ml-0.5 font-bold">
+              {partnerTxs.length}
+            </Badge>
+          )}
         </Button>
       </div>
 
@@ -839,16 +872,17 @@ function ReportsPage() {
             />
             <StatCard
               icon={Calculator}
-              label="Total Partner"
+              label="Total Penjualan Partner"
               value={rupiah(partnerTotal)}
-              sub="Tidak dihitung di laporan harian"
-              tone="primary"
+              sub="Tidak dihitung di penjualan cabang (khusus partner)"
+              tone="partner"
+              badge="Khusus Partner"
             />
           </div>
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
-                <Users className="h-4 w-4 text-primary" /> Rekap per Partner
+                <Users className="h-4 w-4 text-violet-600 dark:text-violet-400" /> Rekap Penjualan Khusus Partner
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -894,34 +928,43 @@ function ReportsPage() {
       {/* Tab Harian */}
       {tab === "harian" && (
         <>
-          {/* 4 Stat Cards Utama */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* 5 Stat Cards Utama */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             <StatCard
               icon={Wallet}
-              label="Kas Awal"
+              label={selectedBranch !== "all" ? `Kas Awal (${selectedBranch})` : "Kas Awal"}
               value={rupiah(initialCash)}
               sub={selectedBranch === "all" && branchInitialCashBreakdown ? branchInitialCashBreakdown : undefined}
               tone="muted"
             />
             <StatCard
               icon={TrendingUp}
-              label="Pemasukan"
+              label={selectedBranch !== "all" ? `Penjualan ${selectedBranch}` : "Penjualan Cabang"}
               value={rupiah(totalIn)}
-              sub={`Cash ${rupiah(cashIn)} · QRIS ${rupiah(qrisIn)}`}
+              sub={`Cash ${rupiah(cashIn)} · QRIS ${rupiah(qrisIn)} (${salesTxs.length} Tx)`}
               tone="success"
             />
             <StatCard
+              icon={Users}
+              label="Penjualan Khusus Partner"
+              value={rupiah(partnerTotal)}
+              sub={partnerCardSub}
+              tone="partner"
+              badge="Khusus Partner"
+              onClick={() => setTab("partner")}
+            />
+            <StatCard
               icon={TrendingDown}
-              label="Pengeluaran"
+              label={selectedBranch !== "all" ? `Pengeluaran (${selectedBranch})` : "Pengeluaran"}
               value={rupiah(totalOut)}
               sub={`Cash ${rupiah(cashOut)} · QRIS ${rupiah(qrisOut)}`}
               tone="destructive"
             />
             <StatCard
               icon={Calculator}
-              label="Hasil Hari Ini"
+              label="Hasil Kas Cabang"
               value={rupiah(todayResult)}
-              sub="Kas Awal + Pemasukan − Pengeluaran"
+              sub="Kas Awal + Penjualan Cabang − Pengeluaran"
               tone="primary"
             />
           </div>
@@ -1139,13 +1182,45 @@ function ReportsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Rincian Pemasukan</CardTitle>
+                <CardTitle className="text-base flex items-center justify-between">
+                  <span>Rincian Penjualan Cabang</span>
+                  {selectedBranch !== "all" && (
+                    <Badge variant="outline" className="text-[10px] font-normal">
+                      {selectedBranch}
+                    </Badge>
+                  )}
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-sm">
-                <Row label="Cash" value={rupiah(cashIn)} />
-                <Row label="QRIS" value={rupiah(qrisIn)} />
-                <Row label={<b>Total</b>} value={<b>{rupiah(totalIn)}</b>} />
-                <div className="text-xs text-muted-foreground pt-1">{filteredTxs.length} transaksi</div>
+                <Row label="Cash (Penjualan Cabang)" value={rupiah(cashIn)} />
+                <Row label="QRIS (Penjualan Cabang)" value={rupiah(qrisIn)} />
+                <Row label={<b>Total Penjualan Cabang</b>} value={<b>{rupiah(totalIn)}</b>} />
+                <div className="text-xs text-muted-foreground pt-1 flex items-center justify-between">
+                  <span>{salesTxs.length} transaksi penjualan cabang</span>
+                  <span className="text-[11px] text-muted-foreground italic">Penjualan partner dicatat terpisah</span>
+                </div>
+
+                {/* Seksi Khusus Partner pada Rincian */}
+                <div className="mt-3 pt-3 border-t border-dashed border-border space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-violet-600 dark:text-violet-400">
+                    <span className="flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5" /> Penjualan Khusus Partner:
+                    </span>
+                    <span>{rupiah(partnerTotal)}</span>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground flex items-center justify-between">
+                    <span>
+                      {partnerTxs.length} transaksi partner (Cash: {rupiah(partnerCashIn)} · QRIS: {rupiah(partnerQrisIn)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTab("partner")}
+                      className="text-violet-600 dark:text-violet-400 hover:underline text-[11px] font-medium"
+                    >
+                      Buka Tab Partner &rarr;
+                    </button>
+                  </div>
+                </div>
               </CardContent>
             </Card>
             <Card>
@@ -1185,27 +1260,56 @@ function StatCard({
   value,
   sub,
   tone = "muted",
+  badge,
+  onClick,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: string;
   sub?: string;
-  tone?: "muted" | "success" | "destructive" | "primary";
+  tone?: "muted" | "success" | "destructive" | "primary" | "partner";
+  badge?: string;
+  onClick?: () => void;
 }) {
   const toneClass =
     tone === "success"
-      ? "text-emerald-600"
+      ? "text-emerald-600 dark:text-emerald-400"
       : tone === "destructive"
         ? "text-destructive"
         : tone === "primary"
           ? "text-primary"
-          : "text-foreground";
+          : tone === "partner"
+            ? "text-violet-600 dark:text-violet-400"
+            : "text-foreground";
+
+  const cardBorderClass =
+    tone === "partner"
+      ? "border-violet-500/30 bg-violet-500/5 hover:border-violet-500/50"
+      : "";
+
   return (
-    <Card>
+    <Card
+      onClick={onClick}
+      className={`${cardBorderClass} ${
+        onClick
+          ? "cursor-pointer hover:shadow-md transition-all active:scale-[0.99]"
+          : ""
+      }`}
+    >
       <CardContent className="p-4 space-y-1">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">{label}</span>
-          <Icon className={`h-4 w-4 ${toneClass}`} />
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs text-muted-foreground truncate">{label}</span>
+            {badge && (
+              <Badge
+                variant="outline"
+                className="text-[9px] px-1.5 py-0 h-4 border-violet-500/30 text-violet-600 dark:text-violet-400 bg-violet-500/10 shrink-0 font-medium"
+              >
+                {badge}
+              </Badge>
+            )}
+          </div>
+          <Icon className={`h-4 w-4 shrink-0 ${toneClass}`} />
         </div>
         <div className={`text-lg font-bold ${toneClass}`}>{value}</div>
         {sub && <div className="text-[11px] text-muted-foreground">{sub}</div>}

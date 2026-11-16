@@ -7,7 +7,8 @@ import { useMemo, useState } from "react";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Search, Store } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, Search, Store, Utensils, Droplets, Flame } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth, inferBranchFromEmail } from "@/hooks/useAuth";
 
@@ -343,6 +344,18 @@ function SoldProductsDetail() {
     return Object.values(map);
   }, [transactions, items, productCategoryMap]);
 
+  // Helper pemeriksa apakah produk merupakan potongan ayam (dada, paha atas, paha bawah, sayap)
+  const isChickenPart = (productName?: string | null): boolean => {
+    if (!productName) return false;
+    const name = productName.toLowerCase();
+    return (
+      name.includes("dada") ||
+      name.includes("paha atas") ||
+      name.includes("paha bawah") ||
+      name.includes("sayap")
+    );
+  };
+
   // Calculate chicken pack information
   const packInfo = useMemo(() => {
     let dada = 0;
@@ -350,7 +363,12 @@ function SoldProductsDetail() {
     let pahaBawah = 0;
     let sayap = 0;
 
-    productSalesMap.forEach((ps) => {
+    const filtered = productSalesMap.filter((ps) => {
+      if (!search.trim()) return true;
+      return ps.product_name.toLowerCase().includes(search.trim().toLowerCase());
+    });
+
+    filtered.forEach((ps) => {
       const name = (ps.product_name || "").toLowerCase();
       const qty = ps.quantity;
       if (name.includes("dada")) {
@@ -367,8 +385,8 @@ function SoldProductsDetail() {
     const totalAyam = dada + pahaAtas + pahaBawah + sayap;
     const packs = Math.ceil(totalAyam / 10);
 
-    return { packs, dada, pahaAtas, pahaBawah, sayap };
-  }, [productSalesMap]);
+    return { packs, dada, pahaAtas, pahaBawah, sayap, totalAyam };
+  }, [productSalesMap, search]);
 
   // Group and search sales by category
   const groupedSales = useMemo(() => {
@@ -394,7 +412,19 @@ function SoldProductsDetail() {
     return groups;
   }, [productSalesMap, search]);
 
-  const totalQty = useMemo(() => {
+  // Total Produk Terjual: hanya menghitung jika ada nama dada, paha atas, paha bawah, dan sayap
+  const totalChickenQty = useMemo(() => {
+    return productSalesMap
+      .filter((ps) => {
+        if (!isChickenPart(ps.product_name)) return false;
+        if (!search.trim()) return true;
+        return ps.product_name.toLowerCase().includes(search.trim().toLowerCase());
+      })
+      .reduce((sum, item) => sum + item.quantity, 0);
+  }, [productSalesMap, search]);
+
+  // Total seluruh item terjual (termasuk non-ayam seperti nasi & minuman)
+  const totalAllItemsQty = useMemo(() => {
     return productSalesMap
       .filter((ps) => {
         if (!search.trim()) return true;
@@ -411,6 +441,63 @@ function SoldProductsDetail() {
       })
       .reduce((sum, item) => sum + item.revenue, 0);
   }, [productSalesMap, search]);
+
+  // Perhitungan khusus produk Nasi (nama mengandung 'nasi')
+  const nasiInfo = useMemo(() => {
+    let quantity = 0;
+    let revenue = 0;
+    const itemsList: { name: string; qty: number; revenue: number }[] = [];
+
+    productSalesMap.forEach((ps) => {
+      const name = (ps.product_name || "").toLowerCase();
+      if (name.includes("nasi")) {
+        quantity += ps.quantity;
+        revenue += ps.revenue;
+        itemsList.push({ name: ps.product_name, qty: ps.quantity, revenue: ps.revenue });
+      }
+    });
+
+    itemsList.sort((a, b) => b.qty - a.qty);
+    return { quantity, revenue, items: itemsList };
+  }, [productSalesMap]);
+
+  // Perhitungan khusus produk Saos (nama mengandung 'saos' atau 'saus')
+  const saosInfo = useMemo(() => {
+    let quantity = 0;
+    let revenue = 0;
+    const itemsList: { name: string; qty: number; revenue: number }[] = [];
+
+    productSalesMap.forEach((ps) => {
+      const name = (ps.product_name || "").toLowerCase();
+      if (name.includes("saos") || name.includes("saus")) {
+        quantity += ps.quantity;
+        revenue += ps.revenue;
+        itemsList.push({ name: ps.product_name, qty: ps.quantity, revenue: ps.revenue });
+      }
+    });
+
+    itemsList.sort((a, b) => b.qty - a.qty);
+    return { quantity, revenue, items: itemsList };
+  }, [productSalesMap]);
+
+  // Perhitungan khusus produk Geprek (nama mengandung 'geprek')
+  const geprekInfo = useMemo(() => {
+    let quantity = 0;
+    let revenue = 0;
+    const itemsList: { name: string; qty: number; revenue: number }[] = [];
+
+    productSalesMap.forEach((ps) => {
+      const name = (ps.product_name || "").toLowerCase();
+      if (name.includes("geprek")) {
+        quantity += ps.quantity;
+        revenue += ps.revenue;
+        itemsList.push({ name: ps.product_name, qty: ps.quantity, revenue: ps.revenue });
+      }
+    });
+
+    itemsList.sort((a, b) => b.qty - a.qty);
+    return { quantity, revenue, items: itemsList };
+  }, [productSalesMap]);
 
   return (
     <div className="space-y-4">
@@ -510,11 +597,16 @@ function SoldProductsDetail() {
           <Card>
             <CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <div className="text-xs text-muted-foreground">Total Produk Terjual</div>
-                <div className="text-2xl font-bold text-primary">{totalQty} Pcs</div>
+                <div className="text-xs text-muted-foreground">Total Produk Terjual (Ayam)</div>
+                <div className="text-2xl font-bold text-primary">{totalChickenQty} Pcs</div>
                 <div className="text-xs text-muted-foreground mt-0.5 font-semibold text-primary">
                   ({packInfo.packs} Pack Ayam Utuh)
                 </div>
+                {totalAllItemsQty > totalChickenQty && (
+                  <div className="text-[11px] text-muted-foreground mt-1">
+                    Total seluruh item: {totalAllItemsQty} pcs (termasuk nasi/minuman)
+                  </div>
+                )}
               </div>
               <div className="border-t pt-3 md:border-t-0 md:pt-0 md:border-x md:px-4 space-y-1">
                 <div className="text-xs text-muted-foreground">Rincian Bagian Terjual:</div>
@@ -531,6 +623,126 @@ function SoldProductsDetail() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Card Khusus: Nasi, Saos, dan Geprek */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Card Nasi */}
+            <Card
+              onClick={() => setSearch(search.toLowerCase() === "nasi" ? "" : "nasi")}
+              className={`cursor-pointer transition-all hover:shadow-md active:scale-[0.99] ${
+                search.toLowerCase() === "nasi"
+                  ? "border-amber-500 bg-amber-500/10 dark:bg-amber-500/15"
+                  : "border-border hover:border-amber-500/40 bg-card"
+              }`}
+            >
+              <CardContent className="p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                    <Utensils className="h-4 w-4 text-amber-500" /> Jumlah Nasi
+                  </span>
+                  <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10">
+                    Produk Nasi
+                  </Badge>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
+                    {nasiInfo.quantity} Porsi
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-0.5 font-medium">
+                    Omzet: <span className="font-semibold text-foreground">{rupiah(nasiInfo.revenue)}</span>
+                  </div>
+                </div>
+                {nasiInfo.items.length > 0 ? (
+                  <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground truncate">
+                    {nasiInfo.items.slice(0, 2).map((it) => `${it.name} (${it.qty})`).join(", ")}
+                    {nasiInfo.items.length > 2 && ` +${nasiInfo.items.length - 2} lainnya`}
+                  </div>
+                ) : (
+                  <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground">
+                    Tidak ada penjualan nasi
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Card Saos */}
+            <Card
+              onClick={() => setSearch(search.toLowerCase() === "saos" ? "" : "saos")}
+              className={`cursor-pointer transition-all hover:shadow-md active:scale-[0.99] ${
+                search.toLowerCase() === "saos"
+                  ? "border-orange-500 bg-orange-500/10 dark:bg-orange-500/15"
+                  : "border-border hover:border-orange-500/40 bg-card"
+              }`}
+            >
+              <CardContent className="p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                    <Droplets className="h-4 w-4 text-orange-500" /> Jumlah Saos
+                  </span>
+                  <Badge variant="outline" className="text-[10px] border-orange-500/30 text-orange-600 dark:text-orange-400 bg-orange-500/10">
+                    Produk Saos
+                  </Badge>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+                    {saosInfo.quantity} Pcs
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-0.5 font-medium">
+                    Omzet: <span className="font-semibold text-foreground">{rupiah(saosInfo.revenue)}</span>
+                  </div>
+                </div>
+                {saosInfo.items.length > 0 ? (
+                  <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground truncate">
+                    {saosInfo.items.slice(0, 2).map((it) => `${it.name} (${it.qty})`).join(", ")}
+                    {saosInfo.items.length > 2 && ` +${saosInfo.items.length - 2} lainnya`}
+                  </div>
+                ) : (
+                  <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground">
+                    Tidak ada penjualan saos
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Card Geprek */}
+            <Card
+              onClick={() => setSearch(search.toLowerCase() === "geprek" ? "" : "geprek")}
+              className={`cursor-pointer transition-all hover:shadow-md active:scale-[0.99] ${
+                search.toLowerCase() === "geprek"
+                  ? "border-rose-500 bg-rose-500/10 dark:bg-rose-500/15"
+                  : "border-border hover:border-rose-500/40 bg-card"
+              }`}
+            >
+              <CardContent className="p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                    <Flame className="h-4 w-4 text-rose-500" /> Jumlah Geprek
+                  </span>
+                  <Badge variant="outline" className="text-[10px] border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10">
+                    Produk Geprek
+                  </Badge>
+                </div>
+                <div>
+                  <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">
+                    {geprekInfo.quantity} Pcs
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-0.5 font-medium">
+                    Omzet: <span className="font-semibold text-foreground">{rupiah(geprekInfo.revenue)}</span>
+                  </div>
+                </div>
+                {geprekInfo.items.length > 0 ? (
+                  <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground truncate">
+                    {geprekInfo.items.slice(0, 2).map((it) => `${it.name} (${it.qty})`).join(", ")}
+                    {geprekInfo.items.length > 2 && ` +${geprekInfo.items.length - 2} lainnya`}
+                  </div>
+                ) : (
+                  <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground">
+                    Tidak ada penjualan geprek
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
 
           {Object.keys(groupedSales).length === 0 ? (
             <Card>

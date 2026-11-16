@@ -877,7 +877,7 @@ function Dashboard() {
 
     const totalAyam = dada + pahaAtas + pahaBawah + sayap;
     const packs = Math.ceil(totalAyam / 10);
-    return { packs, dada, pahaAtas, pahaBawah, sayap };
+    return { packs, dada, pahaAtas, pahaBawah, sayap, totalAyam };
   }, [items, txs, productCategoryMap]);
 
   const daily = useMemo(() => {
@@ -1631,8 +1631,8 @@ function Dashboard() {
           <Stat
             icon={ShoppingBag}
             label="Jumlah Produk Terjual"
-            value={`${totalProductsSold} Pcs (${packInfo.packs} Pack)`}
-            sub={`Detail: D:${packInfo.dada} · PA:${packInfo.pahaAtas} · PB:${packInfo.pahaBawah} · S:${packInfo.sayap}`}
+            value={`${packInfo.totalAyam} Pcs (${packInfo.packs} Pack)`}
+            sub={`D:${packInfo.dada} · PA:${packInfo.pahaAtas} · PB:${packInfo.pahaBawah} · S:${packInfo.sayap}${totalProductsSold > packInfo.totalAyam ? ` · Semua item: ${totalProductsSold}` : ""}`}
             onClick={() =>
               navigate({
                 to: "/sold-products",
