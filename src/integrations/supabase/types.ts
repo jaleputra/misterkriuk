@@ -193,6 +193,51 @@ export type Database = {
         }
         Relationships: []
       }
+      monthly_nett_profits: {
+        Row: {
+          branch_name: string
+          created_at: string
+          created_by: string | null
+          expense_items: Json
+          id: string
+          is_locked: boolean
+          nett_profit: number
+          note: string | null
+          period_month: string
+          profit_items: Json
+          total_expense: number
+          total_profit: number
+        }
+        Insert: {
+          branch_name?: string
+          created_at?: string
+          created_by?: string | null
+          expense_items?: Json
+          id?: string
+          is_locked?: boolean
+          nett_profit?: number
+          note?: string | null
+          period_month: string
+          profit_items?: Json
+          total_expense?: number
+          total_profit?: number
+        }
+        Update: {
+          branch_name?: string
+          created_at?: string
+          created_by?: string | null
+          expense_items?: Json
+          id?: string
+          is_locked?: boolean
+          nett_profit?: number
+          note?: string | null
+          period_month?: string
+          profit_items?: Json
+          total_expense?: number
+          total_profit?: number
+        }
+        Relationships: []
+      }
       printer_settings: {
         Row: {
           id: number

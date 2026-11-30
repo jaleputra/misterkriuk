@@ -43,6 +43,7 @@ import {
   Save,
   ShoppingBag,
   Package,
+  Calculator,
   Users,
   Store,
   User,
@@ -316,6 +317,35 @@ function Dashboard() {
     },
   });
 
+  const { data: monthlyNettProfits = [] } = useQuery({
+    queryKey: ["monthly_nett_profits"],
+    enabled: role === "admin",
+    staleTime: 2 * 60 * 1000,
+    queryFn: async () => {
+      let localList: any[] = [];
+      try {
+        const raw =
+          typeof window !== "undefined" ? localStorage.getItem("app_monthly_nett_profits") : null;
+        if (raw) localList = JSON.parse(raw);
+      } catch {
+        localList = [];
+      }
+
+      try {
+        const { data: npData, error } = await supabase
+          .from("monthly_nett_profits")
+          .select("id, period_month, branch_name, total_profit, total_expense, nett_profit, created_at")
+          .order("period_month", { ascending: false })
+          .order("created_at", { ascending: false });
+
+        if (error) return localList;
+        return npData ?? [];
+      } catch {
+        return localList;
+      }
+    },
+  });
+
   const branchOptions = useMemo(() => {
     const set = new Set<string>();
     branches.forEach((b: any) => {
@@ -370,6 +400,16 @@ function Dashboard() {
   }, [branchName, user?.id, user?.email, cashierBranchMap]);
 
   const effectiveSelectedBranch = role === "cashier" ? cashierAssignedBranch : selectedBranch;
+
+  const nettProfitSummary = useMemo(() => {
+    const filtered = (monthlyNettProfits as any[]).filter((r) => {
+      if (effectiveSelectedBranch === "all") return true;
+      if (!r.branch_name || r.branch_name === "Semua Cabang") return true;
+      return branchMatch(r.branch_name, effectiveSelectedBranch);
+    });
+    const total = filtered.reduce((s, r) => s + Number(r.nett_profit ?? 0), 0);
+    return { total, count: filtered.length };
+  }, [monthlyNettProfits, effectiveSelectedBranch]);
 
   const [deletedTxIds, setDeletedTxIds] = useState<string[]>([]);
   const [localEditedTxs, setLocalEditedTxs] = useState<Record<string, any>>({});
@@ -1593,22 +1633,11 @@ function Dashboard() {
             }
           />
           <Stat
-            icon={Package}
-            label="Restok (Keseluruhan)"
-            value={rupiah(restockTotal)}
-            sub={`${allRestockEntries.length} Restok · Mengurangi total`}
-            onClick={() =>
-              navigate({
-                to: "/expense-details",
-                search: {
-                  dateFilter,
-                  fromDate: fromDate || undefined,
-                  toDate: toDate || undefined,
-                  type: "restock",
-                  branch: selectedBranch !== "all" ? selectedBranch : undefined,
-                },
-              })
-            }
+            icon={Calculator}
+            label="Nett Profit"
+            value={rupiah(nettProfitSummary.total)}
+            sub={`${nettProfitSummary.count} Laporan Bulanan · Klik untuk input & grafik`}
+            onClick={() => navigate({ to: "/nett-profit" })}
           />
           <Stat
             icon={Users}

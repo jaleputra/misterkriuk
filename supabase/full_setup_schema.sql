@@ -335,3 +335,30 @@ CREATE POLICY "Allow all authenticated on printer_settings" ON public.printer_se
 
 INSERT INTO public.printer_settings (id, shop_name) VALUES (1, 'Mr Kriuk Ami') ON CONFLICT (id) DO NOTHING;
 
+-- 11. Tabel Monthly Nett Profits (Terkunci Permanen setelah disimpan)
+CREATE TABLE IF NOT EXISTS public.monthly_nett_profits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  period_month TEXT NOT NULL,
+  branch_name TEXT NOT NULL DEFAULT 'Semua Cabang',
+  profit_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  expense_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  total_profit NUMERIC(14,2) NOT NULL DEFAULT 0,
+  total_expense NUMERIC(14,2) NOT NULL DEFAULT 0,
+  nett_profit NUMERIC(14,2) NOT NULL DEFAULT 0,
+  note TEXT,
+  is_locked BOOLEAN NOT NULL DEFAULT true,
+  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+REVOKE ALL ON public.monthly_nett_profits FROM anon;
+REVOKE ALL ON public.monthly_nett_profits FROM authenticated;
+GRANT SELECT, INSERT ON public.monthly_nett_profits TO authenticated;
+GRANT ALL ON public.monthly_nett_profits TO service_role;
+ALTER TABLE public.monthly_nett_profits ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow authenticated select monthly_nett_profits" ON public.monthly_nett_profits;
+CREATE POLICY "Allow authenticated select monthly_nett_profits" ON public.monthly_nett_profits FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Allow authenticated insert monthly_nett_profits" ON public.monthly_nett_profits;
+CREATE POLICY "Allow authenticated insert monthly_nett_profits" ON public.monthly_nett_profits FOR INSERT TO authenticated WITH CHECK (true);
+

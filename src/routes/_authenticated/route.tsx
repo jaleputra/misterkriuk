@@ -44,6 +44,7 @@ const TITLES: Record<string, string> = {
   "/settings": "Pengaturan",
   "/reports": "Laporan Harian",
   "/attendance": "Absen Kasir",
+  "/nett-profit": "Nett Profit Bulanan",
 };
 
 function AuthedLayout() {

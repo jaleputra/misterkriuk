@@ -17,6 +17,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedExpenseDetailsRouteImport } from './routes/_authenticated/expense-details'
 import { Route as AuthenticatedIncomeDetailsRouteImport } from './routes/_authenticated/income-details'
 import { Route as AuthenticatedMenuRouteImport } from './routes/_authenticated/menu'
+import { Route as AuthenticatedNettProfitRouteImport } from './routes/_authenticated/nett-profit'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedSoldProductsRouteImport } from './routes/_authenticated/sold-products'
@@ -64,6 +65,11 @@ const AuthenticatedMenuRoute = AuthenticatedMenuRouteImport.update({
   path: '/menu',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedNettProfitRoute = AuthenticatedNettProfitRouteImport.update({
+  id: '/nett-profit',
+  path: '/nett-profit',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/expense-details': typeof AuthenticatedExpenseDetailsRoute
   '/income-details': typeof AuthenticatedIncomeDetailsRoute
   '/menu': typeof AuthenticatedMenuRoute
+  '/nett-profit': typeof AuthenticatedNettProfitRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/sold-products': typeof AuthenticatedSoldProductsRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/expense-details': typeof AuthenticatedExpenseDetailsRoute
   '/income-details': typeof AuthenticatedIncomeDetailsRoute
   '/menu': typeof AuthenticatedMenuRoute
+  '/nett-profit': typeof AuthenticatedNettProfitRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/sold-products': typeof AuthenticatedSoldProductsRoute
@@ -130,6 +138,7 @@ export interface FileRoutesById {
   '/_authenticated/expense-details': typeof AuthenticatedExpenseDetailsRoute
   '/_authenticated/income-details': typeof AuthenticatedIncomeDetailsRoute
   '/_authenticated/menu': typeof AuthenticatedMenuRoute
+  '/_authenticated/nett-profit': typeof AuthenticatedNettProfitRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/sold-products': typeof AuthenticatedSoldProductsRoute
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
     | '/expense-details'
     | '/income-details'
     | '/menu'
+    | '/nett-profit'
     | '/reports'
     | '/settings'
     | '/sold-products'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/expense-details'
     | '/income-details'
     | '/menu'
+    | '/nett-profit'
     | '/reports'
     | '/settings'
     | '/sold-products'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/_authenticated/expense-details'
     | '/_authenticated/income-details'
     | '/_authenticated/menu'
+    | '/_authenticated/nett-profit'
     | '/_authenticated/reports'
     | '/_authenticated/settings'
     | '/_authenticated/sold-products'
@@ -246,6 +258,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMenuRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/nett-profit': {
+      id: '/_authenticated/nett-profit'
+      path: '/nett-profit'
+      fullPath: '/nett-profit'
+      preLoaderRoute: typeof AuthenticatedNettProfitRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/reports': {
       id: '/_authenticated/reports'
       path: '/reports'
@@ -290,6 +309,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedExpenseDetailsRoute: typeof AuthenticatedExpenseDetailsRoute
   AuthenticatedIncomeDetailsRoute: typeof AuthenticatedIncomeDetailsRoute
   AuthenticatedMenuRoute: typeof AuthenticatedMenuRoute
+  AuthenticatedNettProfitRoute: typeof AuthenticatedNettProfitRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedSoldProductsRoute: typeof AuthenticatedSoldProductsRoute
@@ -303,6 +323,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedExpenseDetailsRoute: AuthenticatedExpenseDetailsRoute,
   AuthenticatedIncomeDetailsRoute: AuthenticatedIncomeDetailsRoute,
   AuthenticatedMenuRoute: AuthenticatedMenuRoute,
+  AuthenticatedNettProfitRoute: AuthenticatedNettProfitRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedSoldProductsRoute: AuthenticatedSoldProductsRoute,
