@@ -362,3 +362,85 @@ CREATE POLICY "Allow authenticated select monthly_nett_profits" ON public.monthl
 DROP POLICY IF EXISTS "Allow authenticated insert monthly_nett_profits" ON public.monthly_nett_profits;
 CREATE POLICY "Allow authenticated insert monthly_nett_profits" ON public.monthly_nett_profits FOR INSERT TO authenticated WITH CHECK (true);
 
+-- 12. Tabel Employees & Employee Attendance (Tab Absen Halaman Laporan Admin)
+CREATE TABLE IF NOT EXISTS public.employees (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  employee_name TEXT NOT NULL,
+  employment_status TEXT NOT NULL DEFAULT 'training' CHECK (employment_status IN ('training', 'kontrak')),
+  salary NUMERIC(14,2) NOT NULL DEFAULT 0,
+  daily_allowance NUMERIC(14,2) NOT NULL DEFAULT 0,
+  branch_name TEXT DEFAULT 'Semua Cabang',
+  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+GRANT ALL PRIVILEGES ON public.employees TO authenticated;
+GRANT ALL ON public.employees TO service_role;
+ALTER TABLE public.employees ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow all authenticated on employees" ON public.employees;
+CREATE POLICY "Allow all authenticated on employees" ON public.employees FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+CREATE TABLE IF NOT EXISTS public.employee_attendance (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  employee_id UUID NOT NULL REFERENCES public.employees(id) ON DELETE CASCADE,
+  attendance_date DATE NOT NULL,
+  is_present BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_employee_attendance_date UNIQUE (employee_id, attendance_date)
+);
+GRANT ALL PRIVILEGES ON public.employee_attendance TO authenticated;
+GRANT ALL ON public.employee_attendance TO service_role;
+ALTER TABLE public.employee_attendance ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow all authenticated on employee_attendance" ON public.employee_attendance;
+CREATE POLICY "Allow all authenticated on employee_attendance" ON public.employee_attendance FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- 13. Tabel Cashier Reconciliations (Kalkulator Selisih Kasir Terkunci Permanen)
+CREATE TABLE IF NOT EXISTS public.cashier_reconciliations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_date DATE NOT NULL,
+  branch_name TEXT NOT NULL,
+  cashier_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  system_cash NUMERIC(14,2) NOT NULL DEFAULT 0,
+  real_cash NUMERIC(14,2) NOT NULL DEFAULT 0,
+  diff_cash NUMERIC(14,2) NOT NULL DEFAULT 0,
+  system_qris NUMERIC(14,2) NOT NULL DEFAULT 0,
+  real_qris NUMERIC(14,2) NOT NULL DEFAULT 0,
+  diff_qris NUMERIC(14,2) NOT NULL DEFAULT 0,
+  system_ayam INTEGER NOT NULL DEFAULT 0,
+  real_ayam INTEGER NOT NULL DEFAULT 0,
+  diff_ayam_qty INTEGER NOT NULL DEFAULT 0,
+  diff_ayam_rp NUMERIC(14,2) NOT NULL DEFAULT 0,
+  system_nasi INTEGER NOT NULL DEFAULT 0,
+  real_nasi INTEGER NOT NULL DEFAULT 0,
+  diff_nasi_qty INTEGER NOT NULL DEFAULT 0,
+  diff_nasi_rp NUMERIC(14,2) NOT NULL DEFAULT 0,
+  system_saos INTEGER NOT NULL DEFAULT 0,
+  real_saos INTEGER NOT NULL DEFAULT 0,
+  diff_saos_qty INTEGER NOT NULL DEFAULT 0,
+  diff_saos_rp NUMERIC(14,2) NOT NULL DEFAULT 0,
+  system_geprek INTEGER NOT NULL DEFAULT 0,
+  real_geprek INTEGER NOT NULL DEFAULT 0,
+  diff_geprek_qty INTEGER NOT NULL DEFAULT 0,
+  diff_geprek_rp NUMERIC(14,2) NOT NULL DEFAULT 0,
+  total_money_diff NUMERIC(14,2) NOT NULL DEFAULT 0,
+  total_product_diff NUMERIC(14,2) NOT NULL DEFAULT 0,
+  grand_diff NUMERIC(14,2) NOT NULL DEFAULT 0,
+  is_locked BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_cashier_reconciliations_date_branch UNIQUE (report_date, branch_name)
+);
+REVOKE ALL ON public.cashier_reconciliations FROM anon;
+REVOKE ALL ON public.cashier_reconciliations FROM authenticated;
+GRANT SELECT, INSERT ON public.cashier_reconciliations TO authenticated;
+GRANT ALL ON public.cashier_reconciliations TO service_role;
+ALTER TABLE public.cashier_reconciliations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow authenticated select cashier_reconciliations" ON public.cashier_reconciliations;
+CREATE POLICY "Allow authenticated select cashier_reconciliations" ON public.cashier_reconciliations FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS "Allow authenticated insert cashier_reconciliations" ON public.cashier_reconciliations;
+CREATE POLICY "Allow authenticated insert cashier_reconciliations" ON public.cashier_reconciliations FOR INSERT TO authenticated WITH CHECK (true);
+

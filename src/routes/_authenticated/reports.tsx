@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchAllRows } from "@/lib/supabase-paginate";
+import { fetchAllByIds, fetchAllRows } from "@/lib/supabase-paginate";
 import { useAuth, inferBranchFromEmail } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -30,7 +30,13 @@ import {
   Store,
   CheckCircle2,
   Lock,
+  CheckSquare,
+  Utensils,
+  Droplets,
+  Flame,
+  ShoppingBag,
 } from "lucide-react";
+import { EmployeeAttendanceTab } from "@/components/EmployeeAttendanceTab";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -78,7 +84,7 @@ function ReportsPage() {
   const [endTime, setEndTime] = useState<string>(() => searchParams.endTime || "");
   const [initialCashInput, setInitialCashInput] = useState("");
   const [note, setNote] = useState("");
-  const [tab, setTab] = useState<"harian" | "partner">("harian");
+  const [tab, setTab] = useState<"harian" | "partner" | "absen">("harian");
 
   const handleDateChange = (val: string) => {
     setDate(val);
@@ -428,6 +434,378 @@ function ReportsPage() {
     [filteredTxs],
   );
 
+  const salesTxIds = useMemo(() => salesTxs.map((t: any) => t.id).filter(Boolean), [salesTxs]);
+
+  const { data: cashierSoldData, isLoading: loadingCashierSold } = useQuery({
+    queryKey: ["cashier_report_sold_items", date, cashierAssignedBranch, salesTxIds],
+    enabled: role === "cashier",
+    staleTime: 2 * 60 * 1000,
+    queryFn: async () => {
+      const [itemsData, productsRes] = await Promise.all([
+        salesTxIds.length > 0
+          ? fetchAllByIds<any>(salesTxIds, (chunk, from, to) =>
+              supabase
+                .from("transaction_items")
+                .select("id, transaction_id, product_id, product_name, quantity, subtotal")
+                .in("transaction_id", chunk)
+                .range(from, to),
+            )
+          : Promise.resolve([]),
+        supabase.from("products").select("id, name, price, category"),
+      ]);
+      return {
+        items: itemsData ?? [],
+        products: productsRes.data ?? [],
+      };
+    },
+  });
+
+  const cashierProductStats = useMemo(() => {
+    const items = cashierSoldData?.items ?? [];
+    const products = cashierSoldData?.products ?? [];
+
+    const productCategoryMap: Record<string, string> = {};
+    let fallbackNasiPrice = 0;
+    let fallbackSaosPrice = 0;
+    let fallbackGeprekPrice = 0;
+
+    products.forEach((p: any) => {
+      let cat = p.category || "customer";
+      if (cat.startsWith("deleted_")) cat = cat.replace("deleted_", "");
+      productCategoryMap[p.id] = cat;
+
+      if (cat !== "partner" && cat !== "gudang" && Number(p.price) > 0) {
+        const pName = (p.name || "").toLowerCase();
+        if (pName.includes("nasi") && !fallbackNasiPrice) fallbackNasiPrice = Number(p.price);
+        if ((pName.includes("saos") || pName.includes("saus")) && !fallbackSaosPrice)
+          fallbackSaosPrice = Number(p.price);
+        if (pName.includes("geprek") && !fallbackGeprekPrice) fallbackGeprekPrice = Number(p.price);
+      }
+    });
+
+    const map: Record<string, { product_name: string; quantity: number; revenue: number }> = {};
+    items.forEach((item: any) => {
+      let cat = "customer";
+      if (item.product_id && productCategoryMap[item.product_id]) {
+        cat = productCategoryMap[item.product_id];
+      } else if (item.product_name?.startsWith("[GUDANG]")) {
+        cat = "gudang";
+      }
+      if (cat === "partner") return;
+
+      const key = item.product_id || item.product_name;
+      if (!map[key]) {
+        map[key] = {
+          product_name: item.product_name || "",
+          quantity: 0,
+          revenue: 0,
+        };
+      }
+      map[key].quantity += Number(item.quantity ?? 0);
+      map[key].revenue += Number(item.subtotal ?? 0);
+    });
+
+    const list = Object.values(map);
+
+    let dada = 0;
+    let pahaAtas = 0;
+    let pahaBawah = 0;
+    let sayap = 0;
+    let totalChickenQty = 0;
+    let totalAllItemsQty = 0;
+
+    let nasiQty = 0;
+    let nasiRev = 0;
+    const nasiItems: { name: string; qty: number }[] = [];
+
+    let saosQty = 0;
+    let saosRev = 0;
+    const saosItems: { name: string; qty: number }[] = [];
+
+    let geprekQty = 0;
+    let geprekRev = 0;
+    const geprekItems: { name: string; qty: number }[] = [];
+
+    list.forEach((ps) => {
+      const name = (ps.product_name || "").toLowerCase();
+      const qty = ps.quantity;
+      totalAllItemsQty += qty;
+
+      if (name.includes("dada")) {
+        dada += qty;
+        totalChickenQty += qty;
+      } else if (name.includes("paha atas")) {
+        pahaAtas += qty;
+        totalChickenQty += qty;
+      } else if (name.includes("paha bawah")) {
+        pahaBawah += qty;
+        totalChickenQty += qty;
+      } else if (name.includes("sayap")) {
+        sayap += qty;
+        totalChickenQty += qty;
+      }
+
+      if (name.includes("nasi")) {
+        nasiQty += qty;
+        nasiRev += ps.revenue;
+        nasiItems.push({ name: ps.product_name, qty });
+      }
+      if (name.includes("saos") || name.includes("saus")) {
+        saosQty += qty;
+        saosRev += ps.revenue;
+        saosItems.push({ name: ps.product_name, qty });
+      }
+      if (name.includes("geprek")) {
+        geprekQty += qty;
+        geprekRev += ps.revenue;
+        geprekItems.push({ name: ps.product_name, qty });
+      }
+    });
+
+    nasiItems.sort((a, b) => b.qty - a.qty);
+    saosItems.sort((a, b) => b.qty - a.qty);
+    geprekItems.sort((a, b) => b.qty - a.qty);
+
+    const packs = Math.ceil(totalChickenQty / 10);
+    const ayamUnitPrice = 9200;
+    const nasiUnitPrice = 4000;
+    const saosUnitPrice = saosQty > 0 ? Math.round(saosRev / saosQty) : fallbackSaosPrice;
+    const geprekUnitPrice = geprekQty > 0 ? Math.round(geprekRev / geprekQty) : fallbackGeprekPrice;
+
+    return {
+      totalChickenQty,
+      totalAllItemsQty,
+      packs,
+      dada,
+      pahaAtas,
+      pahaBawah,
+      sayap,
+      ayamUnitPrice,
+      nasi: { quantity: nasiQty, revenue: nasiRev, items: nasiItems, unitPrice: nasiUnitPrice },
+      saos: { quantity: saosQty, revenue: saosRev, items: saosItems, unitPrice: saosUnitPrice },
+      geprek: { quantity: geprekQty, revenue: geprekRev, items: geprekItems, unitPrice: geprekUnitPrice },
+    };
+  }, [cashierSoldData]);
+
+  // ==================== KALKULATOR SELISIH KASIR ====================
+  const RECON_LOCAL_KEY = "app_cashier_reconciliations";
+  const [realCashInput, setRealCashInput] = useState("");
+  const [realQrisInput, setRealQrisInput] = useState("");
+  const [realAyamInput, setRealAyamInput] = useState("");
+  const [realNasiInput, setRealNasiInput] = useState("");
+  const [realSaosInput, setRealSaosInput] = useState("");
+  const [realGeprekInput, setRealGeprekInput] = useState("");
+  const [calculatedDiff, setCalculatedDiff] = useState<{
+    system_cash: number;
+    real_cash: number;
+    diff_cash: number;
+    system_qris: number;
+    real_qris: number;
+    diff_qris: number;
+    system_ayam: number;
+    real_ayam: number;
+    diff_ayam_qty: number;
+    diff_ayam_rp: number;
+    system_nasi: number;
+    real_nasi: number;
+    diff_nasi_qty: number;
+    diff_nasi_rp: number;
+    system_saos: number;
+    real_saos: number;
+    diff_saos_qty: number;
+    diff_saos_rp: number;
+    system_geprek: number;
+    real_geprek: number;
+    diff_geprek_qty: number;
+    diff_geprek_rp: number;
+    total_money_diff: number;
+    total_product_diff: number;
+    grand_diff: number;
+  } | null>(null);
+
+  const { data: cashierReconciliations = [] } = useQuery({
+    queryKey: ["cashier_reconciliations", cashierAssignedBranch],
+    enabled: role === "cashier",
+    staleTime: 2 * 60 * 1000,
+    queryFn: async () => {
+      let localList: any[] = [];
+      try {
+        const raw = typeof window !== "undefined" ? localStorage.getItem(RECON_LOCAL_KEY) : null;
+        if (raw) {
+          localList = JSON.parse(raw).filter((r: any) =>
+            branchMatch(r.branch_name, cashierAssignedBranch)
+          );
+        }
+      } catch {}
+
+      try {
+        const { data, error } = await supabase
+          .from("cashier_reconciliations")
+          .select("*")
+          .eq("branch_name", cashierAssignedBranch)
+          .order("report_date", { ascending: false })
+          .order("created_at", { ascending: false });
+
+        if (error) return localList;
+        const dbList = data ?? [];
+        const localOnly = localList.filter((l: any) => String(l.id).startsWith("local_"));
+        return [...dbList, ...localOnly];
+      } catch {
+        return localList;
+      }
+    },
+  });
+
+  const lockedReconciliationForDate = useMemo(() => {
+    return (cashierReconciliations as any[]).find(
+      (r) => r.report_date === date && branchMatch(r.branch_name, cashierAssignedBranch)
+    );
+  }, [cashierReconciliations, date, cashierAssignedBranch]);
+
+  useEffect(() => {
+    if (lockedReconciliationForDate) {
+      setRealCashInput(String(lockedReconciliationForDate.real_cash ?? ""));
+      setRealQrisInput(String(lockedReconciliationForDate.real_qris ?? ""));
+      setRealAyamInput(String(lockedReconciliationForDate.real_ayam ?? ""));
+      setRealNasiInput(String(lockedReconciliationForDate.real_nasi ?? ""));
+      setRealSaosInput(String(lockedReconciliationForDate.real_saos ?? ""));
+      setRealGeprekInput(String(lockedReconciliationForDate.real_geprek ?? ""));
+      setCalculatedDiff(null);
+    } else {
+      setRealCashInput("");
+      setRealQrisInput("");
+      setRealAyamInput("");
+      setRealNasiInput("");
+      setRealSaosInput("");
+      setRealGeprekInput("");
+      setCalculatedDiff(null);
+    }
+  }, [date, lockedReconciliationForDate]);
+
+  const handleCalculateDiff = () => {
+    const rCash = realCashInput !== "" ? Number(realCashInput) : totalCashResult;
+    const rQris = realQrisInput !== "" ? Number(realQrisInput) : totalQrisResult;
+    const rAyam = realAyamInput !== "" ? Number(realAyamInput) : cashierProductStats.totalChickenQty;
+    const rNasi = realNasiInput !== "" ? Number(realNasiInput) : cashierProductStats.nasi.quantity;
+    const rSaos = realSaosInput !== "" ? Number(realSaosInput) : cashierProductStats.saos.quantity;
+    const rGeprek =
+      realGeprekInput !== "" ? Number(realGeprekInput) : cashierProductStats.geprek.quantity;
+
+    const diffCash = rCash - totalCashResult;
+    const diffQris = rQris - totalQrisResult;
+
+    // Untuk produk (Ayam, Nasi, Saos, Geprek): jika input real lebih besar dari sistem berarti minus (Sistem - Real)
+    const diffAyamQty = cashierProductStats.totalChickenQty - rAyam;
+    const diffAyamRp = diffAyamQty * cashierProductStats.ayamUnitPrice;
+
+    const diffNasiQty = cashierProductStats.nasi.quantity - rNasi;
+    const diffNasiRp = diffNasiQty * cashierProductStats.nasi.unitPrice;
+
+    const diffSaosQty = cashierProductStats.saos.quantity - rSaos;
+    const diffSaosRp = diffSaosQty * cashierProductStats.saos.unitPrice;
+
+    const diffGeprekQty = cashierProductStats.geprek.quantity - rGeprek;
+    const diffGeprekRp = diffGeprekQty * cashierProductStats.geprek.unitPrice;
+
+    const totalMoneyDiff = diffCash + diffQris;
+    const totalProductDiff = diffAyamRp + diffNasiRp + diffSaosRp + diffGeprekRp;
+    const grandDiff = totalMoneyDiff + totalProductDiff;
+
+    setCalculatedDiff({
+      system_cash: totalCashResult,
+      real_cash: rCash,
+      diff_cash: diffCash,
+      system_qris: totalQrisResult,
+      real_qris: rQris,
+      diff_qris: diffQris,
+      system_ayam: cashierProductStats.totalChickenQty,
+      real_ayam: rAyam,
+      diff_ayam_qty: diffAyamQty,
+      diff_ayam_rp: diffAyamRp,
+      system_nasi: cashierProductStats.nasi.quantity,
+      real_nasi: rNasi,
+      diff_nasi_qty: diffNasiQty,
+      diff_nasi_rp: diffNasiRp,
+      system_saos: cashierProductStats.saos.quantity,
+      real_saos: rSaos,
+      diff_saos_qty: diffSaosQty,
+      diff_saos_rp: diffSaosRp,
+      system_geprek: cashierProductStats.geprek.quantity,
+      real_geprek: rGeprek,
+      diff_geprek_qty: diffGeprekQty,
+      diff_geprek_rp: diffGeprekRp,
+      total_money_diff: totalMoneyDiff,
+      total_product_diff: totalProductDiff,
+      grand_diff: grandDiff,
+    });
+    toast.success("Perhitungan selisih berhasil dihitung!");
+  };
+
+  const saveReconciliationMutation = useMutation({
+    mutationFn: async () => {
+      if (!calculatedDiff) throw new Error("Klik tombol Hitung terlebih dahulu");
+      if (lockedReconciliationForDate) {
+        throw new Error("Laporan selisih tanggal ini sudah disimpan & terkunci");
+      }
+
+      const payload = {
+        report_date: date,
+        branch_name: cashierAssignedBranch,
+        cashier_id: user?.id || null,
+        ...calculatedDiff,
+        is_locked: true,
+      };
+
+      const { data, error } = await supabase
+        .from("cashier_reconciliations")
+        .insert(payload as any)
+        .select();
+
+      let created: any;
+      let savedToDb = false;
+
+      if (!error && data && data.length > 0) {
+        savedToDb = true;
+        created = data[0];
+      } else {
+        console.warn("Supabase cashier_reconciliations insert warning:", error);
+        created = {
+          id: `local_${date}_${Date.now()}`,
+          ...payload,
+          created_at: new Date().toISOString(),
+        };
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          const prevRaw = localStorage.getItem(RECON_LOCAL_KEY);
+          const prev: any[] = prevRaw ? JSON.parse(prevRaw) : [];
+          const filtered = prev.filter(
+            (r) => !(r.report_date === date && branchMatch(r.branch_name, cashierAssignedBranch))
+          );
+          localStorage.setItem(RECON_LOCAL_KEY, JSON.stringify([created, ...filtered]));
+        } catch {}
+      }
+
+      return { created, savedToDb };
+    },
+    onSuccess: ({ created, savedToDb }) => {
+      qc.setQueryData<any[]>(["cashier_reconciliations", cashierAssignedBranch], (old = []) => {
+        const filtered = old.filter(
+          (r) => !(r.report_date === date && branchMatch(r.branch_name, cashierAssignedBranch))
+        );
+        return [created, ...filtered];
+      });
+      if (savedToDb) {
+        toast.success("Hasil selisih berhasil disimpan & dikunci permanen!");
+      } else {
+        toast.warning("Tersimpan di cache lokal. Jalankan SQL tabel cashier_reconciliations di Supabase agar tersimpan permanen di database.");
+      }
+      qc.invalidateQueries({ queryKey: ["cashier_reconciliations", cashierAssignedBranch] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   // Seluruh transaksi partner hari ini (semua cabang)
   const allDatePartnerTxs = useMemo(
     () => (txs as any[]).filter((t) => isPartnerTx(t)),
@@ -710,6 +1088,20 @@ function ReportsPage() {
   // Permintaan User: "tampilkan hanya total cash, total QRIS dan kas awal dihalaman laporan pada akun kasir"
   // "kas awal pada halaman laporan hanya bisa diinput admin dan tidak bisa diubah oleh admin dan kasir"
   if (role === "cashier") {
+    const activeResult = lockedReconciliationForDate || calculatedDiff;
+    const isLocked = Boolean(lockedReconciliationForDate);
+    const formatSignedRp = (val: number) => {
+      if (val > 0) return `+${rupiah(val)}`;
+      if (val < 0) return `-${rupiah(Math.abs(val))}`;
+      return rupiah(0);
+    };
+    const signedColor = (val: number) =>
+      val > 0
+        ? "text-emerald-600 dark:text-emerald-400"
+        : val < 0
+        ? "text-destructive"
+        : "text-foreground";
+
     return (
       <div className="space-y-4">
         {/* Header Kasir */}
@@ -735,7 +1127,7 @@ function ReportsPage() {
           </div>
         </div>
 
-        {/* Ringkasan: Kas Awal, Total Cash & Total QRIS */}
+        {/* Ringkasan: Kas Awal, Total Cash & Total QRIS (+ Input Real) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <StatCard
             icon={Wallet}
@@ -748,21 +1140,518 @@ function ReportsPage() {
             }
             tone="muted"
           />
-          <StatCard
-            icon={Wallet}
-            label="Total Cash"
-            value={rupiah(totalCashResult)}
-            sub="Kas Awal + Cash Masuk − Cash Keluar"
-            tone="primary"
-          />
-          <StatCard
-            icon={CreditCard}
-            label="Total QRIS"
-            value={rupiah(totalQrisResult)}
-            sub="QRIS Masuk − QRIS Keluar"
-            tone="primary"
-          />
+
+          <Card>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">Total Cash</span>
+                <Wallet className="h-4 w-4 text-primary" />
+              </div>
+              <div className="text-lg font-bold text-primary">{rupiah(totalCashResult)}</div>
+              <div className="text-[11px] text-muted-foreground">Kas Awal + Cash Masuk − Cash Keluar</div>
+              <div className="pt-2 border-t border-border/60 space-y-1">
+                <Label className="text-[11px] text-muted-foreground">Input Cash Real (Rp)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder={String(totalCashResult)}
+                  value={realCashInput}
+                  onChange={(e) => setRealCashInput(e.target.value)}
+                  disabled={isLocked}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">Total QRIS</span>
+                <CreditCard className="h-4 w-4 text-primary" />
+              </div>
+              <div className="text-lg font-bold text-primary">{rupiah(totalQrisResult)}</div>
+              <div className="text-[11px] text-muted-foreground">QRIS Masuk − QRIS Keluar</div>
+              <div className="pt-2 border-t border-border/60 space-y-1">
+                <Label className="text-[11px] text-muted-foreground">Input QRIS Real (Rp)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder={String(totalQrisResult)}
+                  value={realQrisInput}
+                  onChange={(e) => setRealQrisInput(e.target.value)}
+                  disabled={isLocked}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </CardContent>
+          </Card>
         </div>
+
+        {/* Ringkasan Produk Terjual (Ayam) sesuai cabang & tanggal (+ Input Real) */}
+        <Card>
+          <CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+            <div>
+              <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <ShoppingBag className="h-3.5 w-3.5 text-primary" /> Total Produk Terjual (Ayam)
+              </div>
+              {loadingCashierSold ? (
+                <div className="text-sm text-muted-foreground mt-1">Memuat...</div>
+              ) : (
+                <>
+                  <div className="text-2xl font-bold text-primary mt-0.5">
+                    {cashierProductStats.totalChickenQty} Pcs
+                  </div>
+                  <div className="text-xs mt-0.5 font-semibold text-primary">
+                    ({cashierProductStats.packs} Pack Ayam Utuh)
+                  </div>
+                  {cashierProductStats.totalAllItemsQty > cashierProductStats.totalChickenQty && (
+                    <div className="text-[11px] text-muted-foreground mt-1">
+                      Total seluruh item: {cashierProductStats.totalAllItemsQty} pcs (termasuk nasi/minuman)
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="border-t pt-3 md:border-t-0 md:pt-0 md:border-x md:px-4 space-y-1">
+              <div className="text-xs text-muted-foreground">Rincian Bagian Terjual:</div>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                <div>
+                  Dada: <span className="font-semibold text-foreground">{cashierProductStats.dada} pcs</span>{" "}
+                  <span className="text-[9px]">(4/pack)</span>
+                </div>
+                <div>
+                  Paha Atas:{" "}
+                  <span className="font-semibold text-foreground">{cashierProductStats.pahaAtas} pcs</span>{" "}
+                  <span className="text-[9px]">(2/pack)</span>
+                </div>
+                <div>
+                  Paha Bawah:{" "}
+                  <span className="font-semibold text-foreground">{cashierProductStats.pahaBawah} pcs</span>{" "}
+                  <span className="text-[9px]">(2/pack)</span>
+                </div>
+                <div>
+                  Sayap: <span className="font-semibold text-foreground">{cashierProductStats.sayap} pcs</span>{" "}
+                  <span className="text-[9px]">(2/pack)</span>
+                </div>
+              </div>
+            </div>
+            <div className="border-t pt-3 md:border-t-0 md:pt-0 space-y-1">
+              <Label className="text-[11px] text-muted-foreground">
+                Input Ayam Real (Pcs) · Selisih × Rp 9.200
+              </Label>
+              <Input
+                type="number"
+                min="0"
+                placeholder={String(cashierProductStats.totalChickenQty)}
+                value={realAyamInput}
+                onChange={(e) => setRealAyamInput(e.target.value)}
+                disabled={isLocked}
+                className="h-8 text-xs"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card Khusus: Jumlah Nasi, Jumlah Saos, Jumlah Geprek (+ Input Real) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Card>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                  <Utensils className="h-4 w-4 text-amber-500" /> Jumlah Nasi
+                </span>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10"
+                >
+                  Produk Nasi
+                </Badge>
+              </div>
+              <div>
+                <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
+                  {cashierProductStats.nasi.quantity} Porsi
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5 font-medium">
+                  Omzet: <span className="font-semibold text-foreground">{rupiah(cashierProductStats.nasi.revenue)}</span>
+                </div>
+              </div>
+              {cashierProductStats.nasi.items.length > 0 ? (
+                <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground truncate">
+                  {cashierProductStats.nasi.items
+                    .slice(0, 2)
+                    .map((it) => `${it.name} (${it.qty})`)
+                    .join(", ")}
+                  {cashierProductStats.nasi.items.length > 2 &&
+                    ` +${cashierProductStats.nasi.items.length - 2} lainnya`}
+                </div>
+              ) : (
+                <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground">
+                  Tidak ada penjualan nasi
+                </div>
+              )}
+              <div className="pt-2 border-t border-border/60 space-y-1">
+                <Label className="text-[11px] text-muted-foreground">
+                  Input Nasi Real (Porsi)
+                  {cashierProductStats.nasi.unitPrice > 0
+                    ? ` · × ${rupiah(cashierProductStats.nasi.unitPrice)}`
+                    : ""}
+                </Label>
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder={String(cashierProductStats.nasi.quantity)}
+                  value={realNasiInput}
+                  onChange={(e) => setRealNasiInput(e.target.value)}
+                  disabled={isLocked}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                  <Droplets className="h-4 w-4 text-orange-500" /> Jumlah Saos
+                </span>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] border-orange-500/30 text-orange-600 dark:text-orange-400 bg-orange-500/10"
+                >
+                  Produk Saos
+                </Badge>
+              </div>
+              <div>
+                <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+                  {cashierProductStats.saos.quantity} Pcs
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5 font-medium">
+                  Omzet: <span className="font-semibold text-foreground">{rupiah(cashierProductStats.saos.revenue)}</span>
+                </div>
+              </div>
+              {cashierProductStats.saos.items.length > 0 ? (
+                <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground truncate">
+                  {cashierProductStats.saos.items
+                    .slice(0, 2)
+                    .map((it) => `${it.name} (${it.qty})`)
+                    .join(", ")}
+                  {cashierProductStats.saos.items.length > 2 &&
+                    ` +${cashierProductStats.saos.items.length - 2} lainnya`}
+                </div>
+              ) : (
+                <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground">
+                  Tidak ada penjualan saos
+                </div>
+              )}
+              <div className="pt-2 border-t border-border/60 space-y-1">
+                <Label className="text-[11px] text-muted-foreground">
+                  Input Saos Real (Pcs)
+                  {cashierProductStats.saos.unitPrice > 0
+                    ? ` · × ${rupiah(cashierProductStats.saos.unitPrice)}`
+                    : ""}
+                </Label>
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder={String(cashierProductStats.saos.quantity)}
+                  value={realSaosInput}
+                  onChange={(e) => setRealSaosInput(e.target.value)}
+                  disabled={isLocked}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                  <Flame className="h-4 w-4 text-rose-500" /> Jumlah Geprek
+                </span>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10"
+                >
+                  Produk Geprek
+                </Badge>
+              </div>
+              <div>
+                <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">
+                  {cashierProductStats.geprek.quantity} Pcs
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5 font-medium">
+                  Omzet: <span className="font-semibold text-foreground">{rupiah(cashierProductStats.geprek.revenue)}</span>
+                </div>
+              </div>
+              {cashierProductStats.geprek.items.length > 0 ? (
+                <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground truncate">
+                  {cashierProductStats.geprek.items
+                    .slice(0, 2)
+                    .map((it) => `${it.name} (${it.qty})`)
+                    .join(", ")}
+                  {cashierProductStats.geprek.items.length > 2 &&
+                    ` +${cashierProductStats.geprek.items.length - 2} lainnya`}
+                </div>
+              ) : (
+                <div className="pt-1 border-t border-border/50 text-[11px] text-muted-foreground">
+                  Tidak ada penjualan geprek
+                </div>
+              )}
+              <div className="pt-2 border-t border-border/60 space-y-1">
+                <Label className="text-[11px] text-muted-foreground">
+                  Input Geprek Real (Pcs)
+                  {cashierProductStats.geprek.unitPrice > 0
+                    ? ` · × ${rupiah(cashierProductStats.geprek.unitPrice)}`
+                    : ""}
+                </Label>
+                <Input
+                  type="number"
+                  min="0"
+                  placeholder={String(cashierProductStats.geprek.quantity)}
+                  value={realGeprekInput}
+                  onChange={(e) => setRealGeprekInput(e.target.value)}
+                  disabled={isLocked}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Tombol Hitung Selisih */}
+        {!isLocked && (
+          <div className="flex justify-end">
+            <Button type="button" size="lg" onClick={handleCalculateDiff} className="gap-2 w-full sm:w-auto">
+              <Calculator className="h-4 w-4" />
+              Hitung Selisih Penjualan
+            </Button>
+          </div>
+        )}
+
+        {/* Card Baru: Hasil Perhitungan Selisih (Plus / Minus) + Tombol Simpan */}
+        {activeResult && (
+          <Card className="border-primary/40 bg-primary/5">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-primary" />
+                  Hasil Perhitungan Selisih ({date} · {cashierAssignedBranch})
+                </CardTitle>
+                {isLocked ? (
+                  <Badge
+                    variant="outline"
+                    className="gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 text-xs"
+                  >
+                    <Lock className="h-3 w-3" /> Tersimpan & Terkunci
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-xs border-primary/40 text-primary">
+                    Belum Disimpan
+                  </Badge>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                <div className="p-3 rounded-lg border border-border bg-card space-y-1">
+                  <div className="text-muted-foreground">Selisih Cash (Real − Sistem)</div>
+                  <div className={`text-base font-bold ${signedColor(Number(activeResult.diff_cash))}`}>
+                    {formatSignedRp(Number(activeResult.diff_cash))}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    Real {rupiah(Number(activeResult.real_cash))} − Sistem {rupiah(Number(activeResult.system_cash))}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg border border-border bg-card space-y-1">
+                  <div className="text-muted-foreground">Selisih QRIS (Real − Sistem)</div>
+                  <div className={`text-base font-bold ${signedColor(Number(activeResult.diff_qris))}`}>
+                    {formatSignedRp(Number(activeResult.diff_qris))}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    Real {rupiah(Number(activeResult.real_qris))} − Sistem {rupiah(Number(activeResult.system_qris))}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg border border-border bg-card space-y-1">
+                  <div className="text-muted-foreground">Selisih Ayam ({activeResult.diff_ayam_qty >= 0 ? `+${activeResult.diff_ayam_qty}` : activeResult.diff_ayam_qty} pcs × Rp 9.200)</div>
+                  <div className={`text-base font-bold ${signedColor(Number(activeResult.diff_ayam_rp))}`}>
+                    {formatSignedRp(Number(activeResult.diff_ayam_rp))}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    Sistem {activeResult.system_ayam} pcs − Real {activeResult.real_ayam} pcs
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg border border-border bg-card space-y-1">
+                  <div className="text-muted-foreground">
+                    Selisih Nasi ({activeResult.diff_nasi_qty >= 0 ? `+${activeResult.diff_nasi_qty}` : activeResult.diff_nasi_qty} porsi)
+                  </div>
+                  <div className={`text-base font-bold ${signedColor(Number(activeResult.diff_nasi_rp))}`}>
+                    {formatSignedRp(Number(activeResult.diff_nasi_rp))}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    Sistem {activeResult.system_nasi} − Real {activeResult.real_nasi}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg border border-border bg-card space-y-1">
+                  <div className="text-muted-foreground">
+                    Selisih Saos ({activeResult.diff_saos_qty >= 0 ? `+${activeResult.diff_saos_qty}` : activeResult.diff_saos_qty} pcs)
+                  </div>
+                  <div className={`text-base font-bold ${signedColor(Number(activeResult.diff_saos_rp))}`}>
+                    {formatSignedRp(Number(activeResult.diff_saos_rp))}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    Sistem {activeResult.system_saos} − Real {activeResult.real_saos}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg border border-border bg-card space-y-1">
+                  <div className="text-muted-foreground">
+                    Selisih Geprek ({activeResult.diff_geprek_qty >= 0 ? `+${activeResult.diff_geprek_qty}` : activeResult.diff_geprek_qty} pcs)
+                  </div>
+                  <div className={`text-base font-bold ${signedColor(Number(activeResult.diff_geprek_rp))}`}>
+                    {formatSignedRp(Number(activeResult.diff_geprek_rp))}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    Sistem {activeResult.system_geprek} − Real {activeResult.real_geprek}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl border border-border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-xs text-muted-foreground">
+                    Selisih Uang: <span className={`font-semibold ${signedColor(Number(activeResult.total_money_diff))}`}>{formatSignedRp(Number(activeResult.total_money_diff))}</span>
+                    {" · "}
+                    Selisih Produk: <span className={`font-semibold ${signedColor(Number(activeResult.total_product_diff))}`}>{formatSignedRp(Number(activeResult.total_product_diff))}</span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-semibold">Total Selisih Keseluruhan:</span>
+                    <span className={`text-2xl font-bold ${signedColor(Number(activeResult.grand_diff))}`}>
+                      {formatSignedRp(Number(activeResult.grand_diff))}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] ${
+                        Number(activeResult.grand_diff) > 0
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : Number(activeResult.grand_diff) < 0
+                          ? "border-destructive/40 bg-destructive/10 text-destructive"
+                          : ""
+                      }`}
+                    >
+                      {Number(activeResult.grand_diff) > 0
+                        ? "LEBIH (+)"
+                        : Number(activeResult.grand_diff) < 0
+                        ? "KURANG (−)"
+                        : "PAS"}
+                    </Badge>
+                  </div>
+                </div>
+
+                {!isLocked && (
+                  <Button
+                    type="button"
+                    size="lg"
+                    onClick={() => saveReconciliationMutation.mutate()}
+                    disabled={saveReconciliationMutation.isPending}
+                    className="gap-2 shrink-0"
+                  >
+                    <Save className="h-4 w-4" />
+                    {saveReconciliationMutation.isPending ? "Menyimpan..." : "Simpan & Kunci"}
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Tabel Data Selisih Tersimpan (Terkunci Permanen) */}
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Lock className="h-4 w-4 text-amber-500" /> Data Selisih Tersimpan ({cashierAssignedBranch})
+              </CardTitle>
+              <Badge
+                variant="outline"
+                className="text-xs gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10"
+              >
+                <Lock className="h-3 w-3" /> Read-Only (Tidak Bisa Diubah)
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {(cashierReconciliations as any[]).length === 0 ? (
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                Belum ada data perhitungan selisih yang disimpan.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-border bg-card">
+                <table className="w-full text-xs border-collapse min-w-[780px]">
+                  <thead>
+                    <tr className="bg-muted/50 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                      <th className="px-3 py-2.5 text-left">Tanggal</th>
+                      <th className="px-3 py-2.5 text-right">Selisih Cash</th>
+                      <th className="px-3 py-2.5 text-right">Selisih QRIS</th>
+                      <th className="px-3 py-2.5 text-right">Ayam (×9.200)</th>
+                      <th className="px-3 py-2.5 text-right">Nasi</th>
+                      <th className="px-3 py-2.5 text-right">Saos</th>
+                      <th className="px-3 py-2.5 text-right">Geprek</th>
+                      <th className="px-3 py-2.5 text-right text-primary bg-primary/5">Total Plus/Minus</th>
+                      <th className="px-3 py-2.5 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border font-medium">
+                    {(cashierReconciliations as any[]).map((r) => (
+                      <tr key={r.id} className="hover:bg-muted/10 transition-colors">
+                        <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{r.report_date}</td>
+                        <td className={`px-3 py-2.5 text-right whitespace-nowrap ${signedColor(Number(r.diff_cash))}`}>
+                          {formatSignedRp(Number(r.diff_cash))}
+                        </td>
+                        <td className={`px-3 py-2.5 text-right whitespace-nowrap ${signedColor(Number(r.diff_qris))}`}>
+                          {formatSignedRp(Number(r.diff_qris))}
+                        </td>
+                        <td className={`px-3 py-2.5 text-right whitespace-nowrap ${signedColor(Number(r.diff_ayam_rp))}`}>
+                          <div>{formatSignedRp(Number(r.diff_ayam_rp))}</div>
+                          <div className="text-[10px] text-muted-foreground">({r.diff_ayam_qty >= 0 ? `+${r.diff_ayam_qty}` : r.diff_ayam_qty} pcs)</div>
+                        </td>
+                        <td className={`px-3 py-2.5 text-right whitespace-nowrap ${signedColor(Number(r.diff_nasi_rp))}`}>
+                          <div>{formatSignedRp(Number(r.diff_nasi_rp))}</div>
+                          <div className="text-[10px] text-muted-foreground">({r.diff_nasi_qty >= 0 ? `+${r.diff_nasi_qty}` : r.diff_nasi_qty})</div>
+                        </td>
+                        <td className={`px-3 py-2.5 text-right whitespace-nowrap ${signedColor(Number(r.diff_saos_rp))}`}>
+                          <div>{formatSignedRp(Number(r.diff_saos_rp))}</div>
+                          <div className="text-[10px] text-muted-foreground">({r.diff_saos_qty >= 0 ? `+${r.diff_saos_qty}` : r.diff_saos_qty})</div>
+                        </td>
+                        <td className={`px-3 py-2.5 text-right whitespace-nowrap ${signedColor(Number(r.diff_geprek_rp))}`}>
+                          <div>{formatSignedRp(Number(r.diff_geprek_rp))}</div>
+                          <div className="text-[10px] text-muted-foreground">({r.diff_geprek_qty >= 0 ? `+${r.diff_geprek_qty}` : r.diff_geprek_qty})</div>
+                        </td>
+                        <td className={`px-3 py-2.5 text-right font-bold bg-primary/5 whitespace-nowrap ${signedColor(Number(r.grand_diff))}`}>
+                          {formatSignedRp(Number(r.grand_diff))}
+                        </td>
+                        <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                          <Badge
+                            variant="outline"
+                            className="gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px]"
+                          >
+                            <Lock className="h-2.5 w-2.5" /> Terkunci
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -846,7 +1735,24 @@ function ReportsPage() {
             </Badge>
           )}
         </Button>
+        <Button
+          size="sm"
+          variant={tab === "absen" ? "default" : "outline"}
+          onClick={() => setTab("absen")}
+          className="gap-1.5"
+        >
+          <CheckSquare className="h-3.5 w-3.5" />
+          Absen
+        </Button>
       </div>
+
+      {/* Tab Absen Karyawan */}
+      {tab === "absen" && (
+        <EmployeeAttendanceTab
+          branchOptions={branchOptions}
+          selectedBranch={selectedBranch}
+        />
+      )}
 
       {/* Tab Partner */}
       {tab === "partner" && (

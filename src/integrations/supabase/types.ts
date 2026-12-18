@@ -85,6 +85,108 @@ export type Database = {
         }
         Relationships: []
       }
+      cashier_reconciliations: {
+        Row: {
+          branch_name: string
+          cashier_id: string | null
+          created_at: string
+          diff_ayam_qty: number
+          diff_ayam_rp: number
+          diff_cash: number
+          diff_geprek_qty: number
+          diff_geprek_rp: number
+          diff_nasi_qty: number
+          diff_nasi_rp: number
+          diff_qris: number
+          diff_saos_qty: number
+          diff_saos_rp: number
+          grand_diff: number
+          id: string
+          is_locked: boolean
+          real_ayam: number
+          real_cash: number
+          real_geprek: number
+          real_nasi: number
+          real_qris: number
+          real_saos: number
+          report_date: string
+          system_ayam: number
+          system_cash: number
+          system_geprek: number
+          system_nasi: number
+          system_qris: number
+          system_saos: number
+          total_money_diff: number
+          total_product_diff: number
+        }
+        Insert: {
+          branch_name: string
+          cashier_id?: string | null
+          created_at?: string
+          diff_ayam_qty?: number
+          diff_ayam_rp?: number
+          diff_cash?: number
+          diff_geprek_qty?: number
+          diff_geprek_rp?: number
+          diff_nasi_qty?: number
+          diff_nasi_rp?: number
+          diff_qris?: number
+          diff_saos_qty?: number
+          diff_saos_rp?: number
+          grand_diff?: number
+          id?: string
+          is_locked?: boolean
+          real_ayam?: number
+          real_cash?: number
+          real_geprek?: number
+          real_nasi?: number
+          real_qris?: number
+          real_saos?: number
+          report_date: string
+          system_ayam?: number
+          system_cash?: number
+          system_geprek?: number
+          system_nasi?: number
+          system_qris?: number
+          system_saos?: number
+          total_money_diff?: number
+          total_product_diff?: number
+        }
+        Update: {
+          branch_name?: string
+          cashier_id?: string | null
+          created_at?: string
+          diff_ayam_qty?: number
+          diff_ayam_rp?: number
+          diff_cash?: number
+          diff_geprek_qty?: number
+          diff_geprek_rp?: number
+          diff_nasi_qty?: number
+          diff_nasi_rp?: number
+          diff_qris?: number
+          diff_saos_qty?: number
+          diff_saos_rp?: number
+          grand_diff?: number
+          id?: string
+          is_locked?: boolean
+          real_ayam?: number
+          real_cash?: number
+          real_geprek?: number
+          real_nasi?: number
+          real_qris?: number
+          real_saos?: number
+          report_date?: string
+          system_ayam?: number
+          system_cash?: number
+          system_geprek?: number
+          system_nasi?: number
+          system_qris?: number
+          system_saos?: number
+          total_money_diff?: number
+          total_product_diff?: number
+        }
+        Relationships: []
+      }
       daily_reports: {
         Row: {
           branch_name: string | null
@@ -114,6 +216,77 @@ export type Database = {
           initial_cash?: number
           note?: string | null
           report_date?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      employee_attendance: {
+        Row: {
+          attendance_date: string
+          created_at: string
+          employee_id: string
+          id: string
+          is_present: boolean
+          updated_at: string
+        }
+        Insert: {
+          attendance_date: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          is_present?: boolean
+          updated_at?: string
+        }
+        Update: {
+          attendance_date?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          is_present?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_attendance_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      employees: {
+        Row: {
+          branch_name: string | null
+          created_at: string
+          created_by: string | null
+          daily_allowance: number
+          employee_name: string
+          employment_status: string
+          id: string
+          salary: number
+          updated_at: string
+        }
+        Insert: {
+          branch_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          daily_allowance?: number
+          employee_name: string
+          employment_status?: string
+          id?: string
+          salary?: number
+          updated_at?: string
+        }
+        Update: {
+          branch_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          daily_allowance?: number
+          employee_name?: string
+          employment_status?: string
+          id?: string
+          salary?: number
           updated_at?: string
         }
         Relationships: []
